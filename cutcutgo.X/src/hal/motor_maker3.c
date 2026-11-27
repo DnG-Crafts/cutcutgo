@@ -1068,13 +1068,16 @@ volatile bool g_y_cmd_busy = false;     /* a #Y command is running */
 static volatile bool g_mat_present = false;
 uint32_t g_mat_raw = 0U;                /* last raw reading: bit 0 = low when lit, bit 1 = high when dark */
 
+/*
+ * The feed button may always load (all machines; Maker 3 v91, Explore 3 v49). The original Maker has
+ * no mat sensor, and on the Maker 3 / Explore 3 the sensor misses some mats (a green StandardGrip mat
+ * often reflects too weakly), so it only drives the button's flashing as a "mat seen" hint. The load
+ * itself is a fixed feed either way (45 mm, Explore 3 13 mm), so the mat ends up in the same place.
+ */
 bool hal_motor_mat_present(void)
 {
-#ifdef BOARD_MAKER1
-    return true;            /* the original Maker has no mat sensor: the feed button always loads */
-#else
-    return g_mat_present;
-#endif
+    (void)g_mat_present;
+    return true;
 }
 
 #ifdef BOARD_MAKER1

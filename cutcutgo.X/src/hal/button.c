@@ -50,7 +50,8 @@ void hal_button_pressed(void)
         if (down != was_down)
         {
             uint32_t now = timer_get_ms();
-            /* Loading needs a mat over the sensor; ejecting does not. */
+            /* Load or eject. hal_motor_mat_present() now always allows a load (the mat sensor
+             * misses some mats; it only makes the button flash as a hint). */
             if (down && ((now - last_change_ms) >= 150U) && (sys.state == STATE_IDLE) &&
                 ((sys.mat_loaded != 0U) || hal_motor_mat_present()))
             {
