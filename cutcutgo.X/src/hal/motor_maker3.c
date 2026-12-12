@@ -2670,7 +2670,7 @@ void hal_motor_y_cmd(const char *line)
          * and val, writes that first (val2 makes it a 16-bit write). Numbers are decimal.
          */
 #ifdef BOARD_EXPLORE3
-        /* Explore 3: the sensor answers at 0x38 (#YB), probably a ROHM BH1745/BH1749: system
+        /* Explore 3: the sensor answers at 0x38, probably a ROHM BH1745/BH1749: system
          * control / part ID 0x40, mode 0x41-0x44, colour data 0x50-0x5D, manufacturer ID 0x92. */
         static const uint8_t regs[] = { 0x40U, 0x41U, 0x42U, 0x44U, 0x50U, 0x52U, 0x54U, 0x56U, 0x58U, 0x5AU, 0x5CU, 0x60U, 0x62U, 0x92U };
 #else

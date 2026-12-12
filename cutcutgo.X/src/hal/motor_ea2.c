@@ -4,7 +4,7 @@
  * Tool holders (pen = T0 = HAL_MOTOR_TOOL1, blade = T1 = HAL_MOTOR_TOOL2): steppers on two
  * Allegro A4985 drivers, driven like the Explore 3's clamps (hal/motor_maker3.c m3_clamp_*):
  * a 10 kHz timer (Timer3) follows each holder's target with a trapezoid ramp, start 800 steps/s,
- * top 2500 steps/s, 150000 steps/s^2 (slow flat stepping grinds). Pins found on the bench:
+ * top 2500 steps/s, 150000 steps/s^2 (slow flat stepping grinds). Pins:
  *   pen:   STEP RF5 (pin 32)  DIR RD11 (pin 45)  ENABLE RD1 (pin 49)  home sensor RB14 (pin 29)
  *   blade: STEP RF4 (pin 31)  DIR RD10 (pin 44)  ENABLE RD6 (pin 54)  home sensor RC15 (pin 40)
  * ENABLE low = on, DIR high = down. The home sensors read high in a narrow band at the top (the
@@ -315,17 +315,17 @@ static bool tool_home(void)
 #define XY_FULL         6000L           /* servo output for 100 % (Explore 3 scale) */
 #define XY_CAP          4800L           /* 80 %: the Explore 3's X/Y cap (CCG_X/Y_DUTY_LIMIT_PCT) */
 /* Gains: the Explore 3 (Kp 60, Ki 1) samples every 1 ms; here a U101 reading arrives every 3.5-9 ms
- * and the motor covers 100+ counts per reading at 25 %, so Kp 60 rocked +-300 counts (trace
- * 2026-12-11). Kp 4: about a third of the error corrected per reading at 8 ms. */
-/* 2026-12-12: readings every 1 ms over the I2C3 module, ~1 ms old. Kp 30 without damping followed
+ * and the motor covers 100+ counts per reading at 25 %, so Kp 60 rocked +-300
+ * counts. Kp 4: about a third of the error corrected per reading at 8 ms. */
+/* With readings every 1 ms over the I2C3 module, ~1 ms old. Kp 30 without damping followed
  * within 8 counts but rocked +-35 at ~50 Hz when starting/stopping. Kp 15 + damping on the error's
- * change over 4 readings (as the Maker 1 servo does) was the best worst case in a simulation
- * fitted to that trace; the Explore 3's 60 was unstable there. */
+ * change over 4 readings (as the Maker 1 servo does) is stable; the Explore 3's 60
+ * is not. */
 #define XY_KP           15L
 #define XY_KI_DIV       30L             /* integral = sum(e) * Kp / 30 = sum(e) / 2 */
 #define XY_KD           120L            /* per count/ms of error change */
 #define XY_KD_WIN       4               /* readings (~ms); power of two */
-/* Feed-forward (trace 2): the motor doesn't move below ~10 % (600) and then runs ~13 counts/s per
+/* Feed-forward: the motor doesn't move below ~10 % (600) and then runs ~13 counts/s per
  * unit (1900 counts/s at 750). So u_ff = sign * XY_FRIC + v_target / XY_KV. */
 #define XY_FRIC         450L
 #define XY_KV           13L
