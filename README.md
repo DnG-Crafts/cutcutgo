@@ -51,7 +51,7 @@ The same Grbl also runs on the **Cricut Explore Air 2** (main board HLM-84-102, 
   - pen in clamp A (`T0`), fine-point drag blade in clamp B (`T1`), with clamp B's offset applied by the firmware
   - mat load and eject with the feed button
   - registration-mark scanning for print then cut (`#YE`)
-  - USB, and Bluetooth ("CricutAIR2-xxxx"), see [Bluetooth](#bluetooth)
+  - USB see [Bluetooth](#bluetooth)
 
 ## Bluetooth
 
