@@ -34,6 +34,12 @@
     // a 40 mm pen square measured 40 x 40 mm with a ruler.
     #define DEFAULT_X_STEPS_PER_MM 11.76
     #define DEFAULT_Y_STEPS_PER_MM 29.14
+  #elif defined(BOARD_EA2)
+    // Explore Air 2 (2026-12-12): NOT the Explore 3's scale. At 8.977 / 10.556 a 10 mm pen square
+    // measured about 8 x 4 mm (user). X = the original Maker's 11.76: 40 mm measured 40, mat centre at X150.6.
+    // Y: lines 3237 steps apart measured 101 mm, top edge to top edge: 32.05. No mat slip on a return trip.
+    #define DEFAULT_X_STEPS_PER_MM 11.76
+    #define DEFAULT_Y_STEPS_PER_MM 32.05
   #elif defined(BOARD_MAKER3)
     // Cricut Maker 3, measured with a ruler (2026-11-08): 100 mm commanded at
     // 11.76 gave 131 mm on X; at 29.14 gave 280 mm on Y.
@@ -74,8 +80,16 @@
     #define DEFAULT_A_STEPS_PER_MM 11.16
     #define DEFAULT_B_STEPS_PER_MM 43.26
   #endif
+#if defined(BOARD_EA2)
+  /* Explore Air 2 (2026-12-12): slow and fast 100 mm moves end in the same place on X and Y at 3000
+   * (50 mm/s) with U101 firmware v3. With the older v2 in U101, Y must stay at 1500: at 3000 it loses
+   * counts and the mat goes ~15 % too far. Not tested above 3000. */
+  #define DEFAULT_X_MAX_RATE 3000.0 // mm/min
+  #define DEFAULT_Y_MAX_RATE 3000.0 // mm/min
+#else
   #define DEFAULT_X_MAX_RATE 1500.0 // mm/min
   #define DEFAULT_Y_MAX_RATE 1500.0 // mm/min
+#endif
   #define DEFAULT_Z_MAX_RATE 1500.0 // mm/min
   #ifdef BOARD_MAKER3
     // Used for real since v36 (the motion code used to ignore acceleration).
@@ -99,7 +113,12 @@
   #define DEFAULT_STEPPER_IDLE_LOCK_TIME 25 // msec (0-254, 255 keeps steppers enabled)
   #define DEFAULT_STATUS_REPORT_MASK 1 // MPos enabled
   #define DEFAULT_JUNCTION_DEVIATION 0.01 // mm
-  #define DEFAULT_ARC_TOLERANCE 0.002 // mm
+  #ifdef BOARD_EA2
+    /* 0.01 mm: curve pieces of about 1.3 mm at radius 20, half the planning work of 0.002. One X step is 0.085 mm. */
+    #define DEFAULT_ARC_TOLERANCE 0.01 // mm
+  #else
+    #define DEFAULT_ARC_TOLERANCE 0.002 // mm
+  #endif
   #define DEFAULT_REPORT_INCHES 0 // false
   #define DEFAULT_INVERT_ST_ENABLE 0 // false
   #define DEFAULT_INVERT_LIMIT_PINS 0 // false

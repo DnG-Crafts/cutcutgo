@@ -27,7 +27,15 @@
 #define __INC_HAL_CONFIG_H
 
 #include <stdint.h>
-#if defined(BOARD_MAKER3) && !defined(BOARD_MAKER1)   /* PIC32MK boards */
+#if defined(BOARD_EA2)
+/* Cricut Explore Air 2 main board HLM-84-102 (PIC24FJ128GB106). No crystal: the FRC runs the
+ * USB PLL, CPU 32 MHz, Fcy 16 MHz (set up by the bootloader, cutcutgo-bl explore_air2/). */
+#include "config/ea2/peripheral/gpio/plib_gpio.h"
+
+#define SYS_FREQ                 32000000UL
+#define EA2_FCY                  16000000UL
+
+#elif defined(BOARD_MAKER3) && !defined(BOARD_MAKER1)   /* PIC32MK boards */
 /*
  * Cricut Maker 3 main board (PIC32MK1024MCF100, 12 MHz crystal, SYSCLK 120 MHz
  * set by the cutcutgo-bl bootloader). Motor drivers (DRV8876) and encoders are

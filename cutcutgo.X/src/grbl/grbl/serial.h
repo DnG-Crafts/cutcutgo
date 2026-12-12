@@ -22,7 +22,9 @@
 #ifndef serial_h
 #define serial_h
 
-#if defined(BOARD_MAKER3) && !defined(BOARD_MAKER1)   /* PIC32MK boards */
+#if defined(BOARD_EA2)                                 /* Explore Air 2 (PIC24) */
+#include "config/ea2/osal/osal.h"
+#elif defined(BOARD_MAKER3) && !defined(BOARD_MAKER1)   /* PIC32MK boards */
 #include "config/maker3/osal/osal.h"
 #else
 #include "config/cutcutgo/osal/osal.h"

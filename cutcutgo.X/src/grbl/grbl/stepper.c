@@ -170,6 +170,21 @@ static uint8_t selected_tool = 0;
 #ifdef BOARD_MAKER3
 static volatile bool st_ip_hold_stopped = false;  /* at rest in a feed hold, block kept */
 #endif
+#ifdef BOARD_EA2
+/* The next X/Y block, worked out ahead by st_prep_buffer(), so the 1 ms interrupt can go straight on to
+ * it. Before (2026-12-12) every block ended in CYCLE_STOP / Idle and the next one waited for the main
+ * loop and its planning: a 5-7 ms stop after each piece of a curve. */
+typedef struct {
+    plan_block_t *b;
+    int x1, y1, sx, sy;
+    uint32_t L, vnom, vmin, a, vexit;
+} st_ahead_t;
+static st_ahead_t st_ahead;
+static volatile bool st_ahead_ready = false;
+static uint32_t st_ip_carry = 0U;       /* distance of the last tick that belongs to the next block */
+#define ST_T1_OFF()  do { IEC0bits.T1IE = 0; Nop(); Nop(); } while (0)
+#define ST_T1_ON()   do { IEC0bits.T1IE = 1; } while (0)
+#endif
 
 
 // Used to avoid ISR nesting of the "Stepper Driver Interrupt". Should never occur though.
@@ -264,7 +279,12 @@ static int32_t tool_z_steps[2] = { 0, 0 };   /* per-tool Z position, steps */
  * X/Y are the blade tip's position, so the same coordinates mean the same spot
  * on the paper for both tools: carriage = position + st_carriage_offset_steps().
  */
-#ifdef BOARD_EXPLORE3
+#if defined(BOARD_EA2)
+/* Explore Air 2 (2026-12-12): with the Explore 3's 37.6 / 0.75 a 20 mm blade square cut over a pen
+ * square landed about 0.6 mm toward -X and 0.65 mm toward +Y of the ink (photo, +/-0.1 mm). */
+#define ST_B_DX_MM  38.2f
+#define ST_B_DY_MM  0.1f
+#elif defined(BOARD_EXPLORE3)
 /* Explore 3 (2026-11-15): clamp B cut a 10 mm square commanded at X170 Y60 (no offset); the
  * sensor found it at X131.98 Y59.25 (both directions averaged, 9.9 mm wide). A pen square cut
  * over with 38.0 came out about 0.4 mm to the left (+X) of the ink: 37.6. */
@@ -382,6 +402,10 @@ void st_go_idle()
      * timer ran on to the end of the block and the servo re-drove the motors. */
     timer_stop_timer(stepper_info.timer_slot);
     st_ip_hold_stopped = false;
+#ifdef BOARD_EA2
+    st_ahead_ready = false;
+    st_ip_carry = 0U;
+#endif
     hal_motor_abort_all();
 #endif
     hal_motor_stop(&HAL_MOTOR_X);
@@ -447,9 +471,24 @@ void st_plan_next_move(void)
 
     busy = true;
 
+#ifdef BOARD_EA2
+    {
+        /* Between X/Y moves of a running job, stay in the cycle: the next block is loaded at once. */
+        plan_block_t *done = pl_block, *next;
+        bool xy = (done != NULL) && (done->steps[Z_AXIS] == 0U) && (sys.state == STATE_CYCLE) &&
+                  ((sys.step_control & (STEP_CONTROL_EXECUTE_HOLD | STEP_CONTROL_EXECUTE_SYS_MOTION | STEP_CONTROL_END_MOTION)) == 0U);
+        st_ahead_ready = false;
+        st_ip_carry = 0U;
+        pl_block = NULL;
+        plan_discard_current_block();
+        next = plan_get_current_block();
+        if (!xy || (next == NULL) || (next->steps[Z_AXIS] != 0U)) { bit_true(sys_rt_exec_state, EXEC_CYCLE_STOP); }
+    }
+#else
     bit_true(sys_rt_exec_state, EXEC_CYCLE_STOP);
     pl_block = NULL; // Set pointer to indicate check and load next planner block.
     plan_discard_current_block();
+#endif
     
 #if 0
     if (plan_get_current_block() == NULL)
@@ -679,6 +718,7 @@ static uint32_t st_ip_vmin;     /* floor, so a block always finishes */
 static uint32_t st_ip_a;        /* acceleration */
 static volatile uint32_t st_ip_vexit;   /* speed to leave the block at (refreshed by st_prep_buffer) */
 
+#ifndef BOARD_EA2
 static uint32_t st_isqrt64(uint64_t n)
 {
     uint64_t bit = 1ULL << 62, r = 0;
@@ -692,10 +732,73 @@ static uint32_t st_isqrt64(uint64_t n)
     }
     return (uint32_t)r;
 }
+#endif
+
+#ifdef BOARD_EA2
+/* PIC24 (no 32/64-bit divide): the three 64-bit divisions and the 64-bit square root per tick took
+ * the 1 ms interrupt past 1 ms, so every second tick was lost and moves ran at half speed
+ * (2026-12-12). Same results without them: */
+static uint64_t st_ip_acc[N_AXIS];      /* steps * distance still owed to the next step, per axis */
+
+/* Square root of a 64-bit value to 16 significant bits, rounded down. */
+static uint32_t st_isqrt_fast(uint64_t n64)
+{
+    uint8_t sh = 0U;
+    uint32_t n, r = 0U, bit = 1UL << 30;
+    while ((uint32_t)(n64 >> 32) != 0U) { n64 >>= 2; sh++; }
+    n = (uint32_t)n64;
+    while (bit > n) { bit >>= 2; }
+    while (bit != 0U)
+    {
+        if (n >= r + bit) { n -= r + bit; r = (r >> 1) + bit; }
+        else              { r >>= 1; }
+        bit >>= 2;
+    }
+    return r << sh;
+}
+
+/* Steps due on one axis for 'ds' more of the block: floor(steps * s / L), kept as a running remainder. */
+static int st_ip_due(uint8_t axis, int steps, uint32_t ds)
+{
+    int n = 0;
+    if (steps == 0) { return 0; }
+    st_ip_acc[axis] += (uint64_t)(uint32_t)((steps < 0) ? -(int32_t)steps : (int32_t)steps) * ds;
+    while (st_ip_acc[axis] >= st_ip_L) { st_ip_acc[axis] -= st_ip_L; n++; }
+    return n;
+}
+#endif
+
+#ifdef BOARD_EA2
+/* End of an X/Y block: go straight on to the prepared next one, at the present speed. */
+static bool st_go_ahead(uint32_t over)
+{
+    if (!st_ahead_ready) { return false; }
+    if ((sys.state != STATE_CYCLE) || (sys_rt_exec_state & EXEC_RESET) ||
+        (sys.step_control & (STEP_CONTROL_EXECUTE_HOLD | STEP_CONTROL_EXECUTE_SYS_MOTION | STEP_CONTROL_END_MOTION)))
+    {
+        return false;
+    }
+    st_ahead_ready = false;
+    plan_discard_current_block();
+    pl_block = st_ahead.b;
+    stepper_info.x0 = 0; stepper_info.y0 = 0; stepper_info.z0 = 0;
+    stepper_info.x1 = st_ahead.x1; stepper_info.y1 = st_ahead.y1; stepper_info.z1 = 0;
+    stepper_info.sx = st_ahead.sx; stepper_info.sy = st_ahead.sy; stepper_info.sz = 1;
+    st_ip_L = st_ahead.L; st_ip_s = 0U;
+    st_ip_acc[X_AXIS] = 0U; st_ip_acc[Y_AXIS] = 0U; st_ip_acc[Z_AXIS] = 0U;
+    st_ip_vnom = st_ahead.vnom; st_ip_vmin = st_ahead.vmin; st_ip_a = st_ahead.a; st_ip_vexit = st_ahead.vexit;
+    st_ip_carry = (over < st_ip_v) ? over : st_ip_v;
+    return true;
+}
+#endif
 
 static void st_execute_interp(void)
 {
     int tx, ty, tz;
+#ifdef BOARD_EA2
+    uint32_t s_old = st_ip_s;
+    uint32_t over = 0U;
+#endif
 
     if (pl_block == NULL) { return; }           /* aborted by a reset */
 
@@ -735,13 +838,26 @@ static void st_execute_interp(void)
         /* Speed up by a per ms, but never above the speed from which the
          * block's exit speed can still be reached in the distance left. */
         uint32_t rem = st_ip_L - st_ip_s;
+#ifdef BOARD_EA2
+        uint64_t limit2 = ((uint64_t)st_ip_vexit * st_ip_vexit) + ((uint64_t)(2U * st_ip_a) * rem);
+#else
         uint64_t limit2 = ((uint64_t)st_ip_vexit * st_ip_vexit) + (2ULL * st_ip_a * rem);
+#endif
         uint32_t v = st_ip_v + st_ip_a;
 
         if (v > st_ip_vnom) { v = st_ip_vnom; }
+#ifdef BOARD_EA2
+        if (((uint64_t)v * v) > limit2) { v = st_isqrt_fast(limit2); }
+#else
         if (((uint64_t)v * v) > limit2) { v = st_isqrt64(limit2); }
+#endif
         if (v < st_ip_vmin) { v = st_ip_vmin; }
         st_ip_v = v;
+#ifdef BOARD_EA2
+        v += st_ip_carry;
+        st_ip_carry = 0U;
+        if (v >= rem) { over = v - rem; }
+#endif
         st_ip_s = (v >= rem) ? st_ip_L : (st_ip_s + v);
     }
     if (st_ip_s >= st_ip_L)
@@ -749,11 +865,20 @@ static void st_execute_interp(void)
         tx = stepper_info.x1; ty = stepper_info.y1; tz = stepper_info.z1;
     }
     else
+#ifdef BOARD_EA2
+    {
+        uint32_t ds = st_ip_s - s_old;
+        tx = stepper_info.x0 + stepper_info.sx * st_ip_due(X_AXIS, stepper_info.x1, ds);
+        ty = stepper_info.y0 + stepper_info.sy * st_ip_due(Y_AXIS, stepper_info.y1, ds);
+        tz = stepper_info.z0 + stepper_info.sz * st_ip_due(Z_AXIS, stepper_info.z1, ds);
+    }
+#else
     {
         tx = (int)(((int64_t)stepper_info.x1 * st_ip_s) / st_ip_L);
         ty = (int)(((int64_t)stepper_info.y1 * st_ip_s) / st_ip_L);
         tz = (int)(((int64_t)stepper_info.z1 * st_ip_s) / st_ip_L);
     }
+#endif
     while (stepper_info.x0 != tx)
     {
         stepper_info.x0 += stepper_info.sx;
@@ -775,8 +900,13 @@ static void st_execute_interp(void)
     if ((stepper_info.x0 == stepper_info.x1) && (stepper_info.y0 == stepper_info.y1) &&
         (stepper_info.z0 == stepper_info.z1))
     {
-        st_plan_next_move();
-        return;
+#ifdef BOARD_EA2
+        if (!st_go_ahead(over))
+#endif
+        {
+            st_plan_next_move();
+            return;
+        }
     }
     timer_set_interval(stepper_info.timer_slot, 1);
     timer_start_timer(stepper_info.timer_slot);
@@ -1011,6 +1141,79 @@ static bool st_steer_prepare(const plan_block_t *b)
     return true;
 }
 
+#ifdef BOARD_EA2
+/* The exit speeds rise as later blocks arrive, so they are re-read while a block runs. The interrupt may
+ * move on to the next block meanwhile: write a speed back only if it still belongs to the same block. */
+static void st_prep_refresh_exit(void)
+{
+    const plan_block_t *cur;
+    float v2 = 0.0f, n2 = 0.0f;
+    bool ahead;
+    uint32_t v, n = 0U;
+
+    ST_T1_OFF();
+    cur = pl_block;
+    ahead = st_ahead_ready;
+    if (!(sys.step_control & STEP_CONTROL_EXECUTE_SYS_MOTION))
+    {
+        v2 = plan_get_exec_block_exit_speed_sqr();
+        n2 = plan_get_next_block_exit_speed_sqr();
+    }
+    ST_T1_ON();
+    v = (uint32_t)(sqrt(v2) * (1.0e6f / 60000.0f));
+    if (ahead) { n = (uint32_t)(sqrt(n2) * (1.0e6f / 60000.0f)); }
+    ST_T1_OFF();
+    if (pl_block == cur)
+    {
+        st_ip_vexit = v;
+        if (ahead && st_ahead_ready) { st_ahead.vexit = n; }
+    }
+    ST_T1_ON();
+}
+
+/* Work out the next block while this one runs. Only X/Y moves following an X/Y move of a running job:
+ * a holder move, jog, hold, mat load or tool change keeps its stop. */
+static void st_prep_ahead(void)
+{
+    const float MM_MIN_TO_NM_MS = 1.0e6f / 60000.0f;
+    plan_block_t *cur, *b;
+    st_ahead_t t;
+    float nom, n2;
+
+    if (st_ahead_ready || (sys.state != STATE_CYCLE) ||
+        (sys.step_control & (STEP_CONTROL_EXECUTE_HOLD | STEP_CONTROL_EXECUTE_SYS_MOTION | STEP_CONTROL_END_MOTION)))
+    {
+        return;
+    }
+    ST_T1_OFF();
+    cur = pl_block;
+    b = plan_get_block_after_current();
+    n2 = plan_get_next_block_exit_speed_sqr();
+    ST_T1_ON();
+    if ((cur == NULL) || (b == NULL) || (cur->steps[Z_AXIS] != 0U) || (b->steps[Z_AXIS] != 0U)) { return; }
+
+    if (b->programmed_rate < STEPPER_FEEDRATE_MIN) { b->programmed_rate = STEPPER_FEEDRATE_MIN; }
+    else if (b->programmed_rate > STEPPER_FEEDRATE_MAX) { b->programmed_rate = STEPPER_FEEDRATE_MAX; }
+    nom = plan_compute_profile_nominal_speed(b);
+    if (nom < STEPPER_FEEDRATE_MIN) { nom = STEPPER_FEEDRATE_MIN; }
+    t.b = b;
+    t.sx = (b->direction_bits & (1 << X_DIRECTION_BIT)) ? -1 : 1;
+    t.sy = (b->direction_bits & (1 << Y_DIRECTION_BIT)) ? -1 : 1;
+    t.x1 = t.sx * (int)b->steps[X_AXIS];
+    t.y1 = t.sy * (int)b->steps[Y_AXIS];
+    t.L = (uint32_t)(b->millimeters * 1.0e6f);
+    if (t.L == 0U) { t.L = 1U; }
+    t.vnom = (uint32_t)(nom * MM_MIN_TO_NM_MS);
+    t.a = (uint32_t)(b->acceleration / 3600.0f);
+    if (t.a == 0U) { t.a = 1U; }
+    t.vmin = (t.vnom < 500U) ? t.vnom : 500U;
+    t.vexit = (uint32_t)(sqrt(n2) * MM_MIN_TO_NM_MS);
+
+    ST_T1_OFF();
+    if (pl_block == cur) { st_ahead = t; st_ahead_ready = true; }   /* else: that block ended meanwhile */
+    ST_T1_ON();
+}
+#else
 /* The exit speed rises as later blocks arrive, so it is re-read while a block
  * runs. System motions (mat load) sit outside the queue and always stop. */
 static void st_prep_refresh_exit(void)
@@ -1023,12 +1226,16 @@ static void st_prep_refresh_exit(void)
     }
     st_ip_vexit = (uint32_t)(sqrt(v2) * (1.0e6f / 60000.0f));
 }
+#endif   /* BOARD_EA2 */
 #endif
 
 void st_prep_buffer()
 {
 #ifdef BOARD_MAKER3
     if (pl_block != NULL) { st_prep_refresh_exit(); }
+#ifdef BOARD_EA2
+    if (pl_block != NULL) { st_prep_ahead(); }
+#endif
 #endif
     //char dbg[256];
     
@@ -1167,6 +1374,9 @@ void st_prep_buffer()
             st_ip_L = (uint32_t)(pl_block->millimeters * 1.0e6f);
             if (st_ip_L == 0U) { st_ip_L = 1U; }
             st_ip_s = 0U;
+#ifdef BOARD_EA2
+            st_ip_acc[X_AXIS] = 0U; st_ip_acc[Y_AXIS] = 0U; st_ip_acc[Z_AXIS] = 0U;
+#endif
             st_ip_hold_stopped = false;
             st_ip_vnom = (uint32_t)(nom * MM_MIN_TO_NM_MS);
             st_ip_v = (uint32_t)(entry * MM_MIN_TO_NM_MS);

@@ -74,8 +74,8 @@ typedef struct {
     int wd_stall_counter;
     
     /* Relative position for the axis. */
-    int rel_pos;
-    int rel_pos_th;
+    int32_t rel_pos;                    /* 32 bit: on the PIC24 an int is 16 bit (Y spans 50000+ counts) */
+    int32_t rel_pos_th;
     
     /* GRBL axis number. */
     int grbl_axis;

@@ -4,6 +4,10 @@
 #include "definitions.h"
 #include "interrupts.h"
 #include "config.h"
+#if defined(BOARD_EA2)
+#include "hal/button.h"
+#include "hal/motor.h"
+#endif
 
 volatile uint32_t g_ticks_count;
 
@@ -28,6 +32,17 @@ void timer_init(void)
         g_timer_pool[i].stop_ts = 0;
     }
     
+#if defined(BOARD_EA2)
+    /* Timer1 at 1 kHz: Fcy 16 MHz / 8 = 2 MHz, 2000 counts. Priority 1. */
+    T1CON = 0;
+    TMR1 = 0;
+    PR1 = (uint16_t)((EA2_FCY / 8UL) / 1000UL - 1UL);
+    g_ticks_count = 0;
+    IPC0bits.T1IP = 1;
+    IFS0bits.T1IF = 0;
+    IEC0bits.T1IE = 1;
+    T1CON = 0x8010;     /* on, 1:8 */
+#else
     /* Setup Timer1 (main system timer) */
     T1CON   = 0x0;      // Disable timer 1 when setting it up
     TMR1    = 0;        // Set timer 1 counter to 0
@@ -45,6 +60,7 @@ void timer_init(void)
 
     // Turn on timer 1
     T1CONbits.TON = 1;
+#endif
 }
 
 void timer_trigger(void)
@@ -68,6 +84,18 @@ void timer_trigger(void)
     }
 }
 
+#if defined(BOARD_EA2)
+void __attribute__((interrupt, auto_psv)) _T1Interrupt(void)
+{
+    /* Cleared first: a tick that runs long is followed at once by the next one, not dropped. */
+    IFS0bits.T1IF = 0;
+    g_ticks_count++;
+    timer_trigger();
+    hal_motor_servo_tick();
+    hal_button_pressed();       /* buttons are polled here (no change-notice interrupt) */
+    led_handle_blink();
+}
+#else
 void __ISR(_TIMER_1_VECTOR, ipl1SOFT) Timer1Handler (void) {
 
     /* Increment our counter. */
@@ -90,6 +118,7 @@ void __ISR(_TIMER_1_VECTOR, ipl1SOFT) Timer1Handler (void) {
     /* Clear interrupt flag for Timer1 interrupt. */
     IFS0 &= ~(1 << 4);
 } 
+#endif /* BOARD_EA2 */
 
 
 /**
@@ -97,11 +126,27 @@ void __ISR(_TIMER_1_VECTOR, ipl1SOFT) Timer1Handler (void) {
  * 
  * @param   ms  Number of milliseconds to wait
  */
+#if defined(BOARD_EA2)
+/* 16-bit CPU: a 32-bit count is read in two halves, so read until two reads agree. */
+static uint32_t ticks_read(void)
+{
+    uint32_t a, b;
+    do { a = g_ticks_count; b = g_ticks_count; } while (a != b);
+    return a;
+}
+
+void _delay_ms(uint32_t ms)
+{
+    uint32_t t0 = ticks_read();
+    while ((ticks_read() - t0) < ms) { }
+}
+#else
 void _delay_ms(uint32_t ms)
 {
     g_ticks_count = 0;
     while(g_ticks_count < ms);
 }
+#endif
 
 /**
  * @brief   Retrieve the current number of elapsed milliseconds since boot time
@@ -111,7 +156,11 @@ void _delay_ms(uint32_t ms)
 
 uint32_t timer_get_ms(void)
 {
+#if defined(BOARD_EA2)
+    return ticks_read();
+#else
     return g_ticks_count;
+#endif
 }
 
 

@@ -122,6 +122,9 @@ uint8_t plan_next_block_index(uint8_t block_index);
 
 // Called by step segment buffer when computing executing block velocity profile.
 float plan_get_exec_block_exit_speed_sqr(void);
+#ifdef BOARD_EA2
+float plan_get_next_block_exit_speed_sqr(void);
+#endif
 
 // Maker 3: the block queued after the one executing, or NULL.
 plan_block_t *plan_get_block_after_current(void);

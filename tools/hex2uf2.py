@@ -5,6 +5,7 @@ cutcutgo-bl bootloader.
 
   python tools/hex2uf2.py app.hex app.uf2            Maker 3 / Explore 3 (PIC32MK1024MCF100)
   python tools/hex2uf2.py --maker app.hex app.uf2    original Cricut Maker (PIC32MX470F512L)
+  python tools/hex2uf2.py --ea2 app.hex app.uf2      Explore Air 2 (PIC24FJ128GB106, XC16 hex)
 
 Rules enforced (they match fat32.c and board.h in the bootloader):
   * family ID 0x4d4b4d43 ("MKMC"), or 0x4d414b52 ("MAKR") with --maker
@@ -28,6 +29,9 @@ APP_START = 0x1D010000
 APP_END = 0x1D100000
 MAKER_FAMILY_ID = 0x4D414B52    # "MAKR" - original Cricut Maker (PIC32MX)
 MAKER_APP_END = 0x1D080000      # PIC32MX470F512: 512 KB program flash
+EA2_FAMILY_ID = 0x45413250      # "EA2P" - Explore Air 2 bootloader (explore_air2/bootloader/board.h)
+EA2_APP_START = 0x4000          # XC16 hex byte addresses = 2 x program address (APP_BASE 0x2000)
+EA2_APP_END = 0x2A800           # (APP_END 0x15400; the last page holds the configuration words)
 PAYLOAD = 256
 
 
@@ -57,8 +61,12 @@ def read_hex(path):
 
 
 def main():
-    global FAMILY_ID, APP_END
+    global FAMILY_ID, APP_START, APP_END
     args = sys.argv[1:]
+    ea2 = args[:1] == ["--ea2"]
+    if ea2:
+        args = args[1:]
+        FAMILY_ID, APP_START, APP_END = EA2_FAMILY_ID, EA2_APP_START, EA2_APP_END
     if args[:1] == ["--maker"]:
         args = args[1:]
         FAMILY_ID, APP_END = MAKER_FAMILY_ID, MAKER_APP_END
@@ -69,9 +77,12 @@ def main():
 
     app, dropped = {}, {}
     for addr, b in mem.items():
-        pa = addr & 0x1FFFFFFF
+        pa = addr if ea2 else (addr & 0x1FFFFFFF)
         if APP_START <= pa < APP_END:
             app[pa] = b
+        elif ea2:
+            region = "bootloader area" if pa < APP_START else "config page/other"
+            dropped[region] = dropped.get(region, 0) + 1
         else:
             region = "boot flash/config" if pa >= 0x1FC00000 else (
                 "bootloader area" if 0x1D000000 <= pa < APP_START else "other")

@@ -1,8 +1,25 @@
 #include "hal/button.h"
 #include "grbl/grbl/grbl.h"
 
-#if defined(BOARD_MAKER3) && !defined(BOARD_MAKER1)   /* PIC32MK boards */
+#if defined(BOARD_MAKER3) && !defined(BOARD_MAKER1)   /* PIC32MK boards and the Explore Air 2 */
 #include "hal/timer.h"
+
+#if defined(BOARD_EA2)
+/*
+ * Cricut Explore Air 2: Pause RB12, Cricut (Go) RB13, Power RF3, Load RC12, active low with
+ * external pull-ups. No change-notice interrupt: the 1 ms timer interrupt calls
+ * hal_button_pressed() (hal/timer.c).
+ */
+void button_init(void)
+{
+    AD1PCFGL = 0xFFFF;                  /* RB12/RB13 are analog at reset */
+    AD1PCFGH = 0xFFFF;
+    GPIO_PinInputEnable(BTN_PAUSE);
+    GPIO_PinInputEnable(BTN_LOGO);
+    GPIO_PinInputEnable(BTN_POWER);
+    GPIO_PinInputEnable(BTN_UPDOWN);
+}
+#else
 
 /*
  * Cricut Maker 3 (PIC32MK1024MCF100): buttons on RE14/RE15 (Pause, Cricut)
@@ -34,6 +51,7 @@ void button_init(void)
     IFS1CLR = _IFS1_CNEIF_MASK | _IFS1_CNFIF_MASK;
     IEC1SET = _IEC1_CNEIE_MASK | _IEC1_CNFIE_MASK;     /* priorities: EVIC_Initialize() */
 }
+#endif /* BOARD_EA2 */
 
 void hal_button_pressed(void)
 {

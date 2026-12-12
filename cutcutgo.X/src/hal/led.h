@@ -4,7 +4,16 @@
 #include "configuration.h"
 #include "definitions.h"
 
-#if defined(BOARD_MAKER3) && !defined(BOARD_MAKER1)   /* PIC32MK boards */
+#if defined(BOARD_EA2)
+/* Cricut Explore Air 2 main board, all active high. The power button's white and red LEDs and the
+ * Load LED hang off U101 (GPIO_PIN_NONE here; sent over I2C by hal/led.c). */
+#define     GPIO_LED_LOGO        GPIO_PIN_RB11
+#define     GPIO_LED_PAUSE       GPIO_PIN_RB10
+#define     GPIO_LED_UPDOWN      GPIO_PIN_NONE      /* through U101 */
+#define     GPIO_LED_PWR_WHITE   GPIO_PIN_NONE      /* through U101 (hal/ea2_u101.c) */
+#define     GPIO_LED_PWR_RED     GPIO_PIN_NONE      /* through U101; RG7 is U101's enable, not an LED */
+#define     GPIO_LED_PWR_BLUE    GPIO_PIN_RC14
+#elif defined(BOARD_MAKER3) && !defined(BOARD_MAKER1)   /* PIC32MK boards */
 /* Cricut Maker 3 main board (PIC32MK1024MCF100), all active high.
  * NEVER drive RB10 on the Maker 3: it moves the blade-down actuator. */
 #define     GPIO_LED_LOGO        GPIO_PIN_RD13

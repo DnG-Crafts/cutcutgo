@@ -462,8 +462,13 @@
 // 115200 baud will take 5 msec to transmit a typical 55 character report. Worst case reports are
 // around 90-100 characters. As long as the serial TX buffer doesn't get continually maxed, Grbl
 // will continue operating efficiently. Size the TX buffer around the size of a worst-case report.
+#if defined(BOARD_EA2)  /* Explore Air 2: 16 KB of RAM in all */
+#define RX_BUFFER_SIZE 512
+#define TX_BUFFER_SIZE 512
+#else
 #define RX_BUFFER_SIZE (16384*2) // (1-254) Uncomment to override defaults in serial.h
 #define TX_BUFFER_SIZE 16384
+#endif
 
 // A simple software debouncing feature for hard limit switches. When enabled, the interrupt 
 // monitoring the hard limit switch pins will enable the Arduino's watchdog timer to re-check 

@@ -20,6 +20,9 @@
 */
 
 #include "grbl.h"
+#ifdef BOARD_EA2
+extern void APP_ServiceSerialOnly(void);   /* app_ea2.c: USB/serial only, no Grbl */
+#endif
 
 
 // Execute linear motion in absolute millimeter coordinates. Feed rate given in millimeters/second
@@ -63,6 +66,9 @@ void mc_line(float *target, plan_line_data_t *pl_data)
   // Remain in this loop until there is room in the buffer.
   //printString("[mc_line(): start do loop]\r\n");
   do {
+#ifdef BOARD_EA2
+    APP_ServiceSerialOnly();     // Here the PC is only heard when asked: without this "!", "?" and Ctrl-X waited for the end of an arc.
+#endif
     protocol_execute_realtime(); // Check for any run-time commands
     if (sys.abort) { return; } // Bail, if system abort.
     if ( plan_check_full_buffer() ) { protocol_auto_cycle_start(); } // Auto-cycle start when buffer is full.
@@ -407,7 +413,11 @@ void mc_mat_load_unload(void)
     plan_data.feed_rate = 1000.0;
     plan_data.condition = (PL_COND_FLAG_SYSTEM_MOTION|PL_COND_FLAG_NO_FEED_OVERRIDE);
     system_convert_array_steps_to_mpos(target, sys_position);
-#ifdef BOARD_EXPLORE3
+#if defined(BOARD_EA2)
+    /* Explore Air 2 (2026-12-12): with 25 the mat went 11 mm past its top grid line (a line at Y20
+     * measured 31 mm from it), so 14 puts Y0 on that line. */
+    target[Y_AXIS] = (sys.mat_loaded == 0) ? (target[Y_AXIS] + 14.0f) : -50.0f;
+#elif defined(BOARD_EXPLORE3)
     /* Explore 3 (2026-11-15): with 45 the mat went 32 mm past the top grid line (measured by the
      * user; the same at Y0 and at the mat centre), so its rollers grip sooner: load feeds 13 mm. */
     target[Y_AXIS] = (sys.mat_loaded == 0) ? (target[Y_AXIS] + 13.0f) : -50.0f;

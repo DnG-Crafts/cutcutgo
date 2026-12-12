@@ -9,11 +9,17 @@
 
 #include <stdbool.h>
 
-#if defined(BOARD_MAKER3)          /* original Maker, Maker 3 and Explore 3 builds */
+#if defined(BOARD_MAKER3) && !defined(BOARD_EA2)   /* original Maker, Maker 3 and Explore 3: bluetooth.c */
 #define CCG_HAS_BT
 #endif
 
-#ifdef CCG_HAS_BT
+#if defined(BOARD_EA2)                              /* Explore Air 2 (RN-42): bluetooth_ea2.c */
+bool bt_connected(void);
+bool bt_tx_wait(void);                              /* serial_write(): make room in a full buffer */
+void ea2_y_request(const char *line);               /* app_ea2.c: run a "#Y" line from the main loop */
+#endif
+
+#if defined(CCG_HAS_BT) || defined(BOARD_EA2)
 void bt_init(void);
 /* Called on every APP_Tasks() pass: feeds received bytes to Grbl and sends its replies. */
 void bt_tasks(void);

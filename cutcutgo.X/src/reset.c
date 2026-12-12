@@ -1,5 +1,16 @@
 #include "reset.h"
 
+#if defined(BOARD_EA2)
+/* Explore Air 2: a reset goes back to the bootloader, which then waits for the Power button
+ * (the machine is "off"). USB is detached first so the PC sees the port go away. */
+__attribute__((__noreturn__)) void reset_soft(void)
+{
+    U1CON = 0;
+    U1PWRC = 0;
+    __asm__ volatile ("reset");
+    while (1) { }
+}
+#else
 __attribute__((__noreturn__)) void reset_soft(void)
 {
     /* Software reset */
@@ -18,3 +29,4 @@ __attribute__((__noreturn__)) void reset_soft(void)
     /* prevent any unwanted code execution until reset occurs*/
     while(1);
 }
+#endif /* BOARD_EA2 */

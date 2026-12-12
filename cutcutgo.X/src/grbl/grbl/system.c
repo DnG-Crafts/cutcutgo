@@ -19,7 +19,9 @@
 */
 
 #include "grbl.h"
-#ifdef BOARD_MAKER3
+#if defined(BOARD_EA2)
+#include "config/ea2/peripheral/evic/plib_evic.h"
+#elif defined(BOARD_MAKER3)
 #include "config/maker3/peripheral/evic/plib_evic.h"
 #else
 #include "config/cutcutgo/peripheral/evic/plib_evic.h"

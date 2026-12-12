@@ -251,6 +251,18 @@ plan_block_t *plan_get_block_after_current(void)
   return &block_buffer[block_index];
 }
 
+#ifdef BOARD_EA2
+// Entry speed^2 of the block two after the current one = exit speed^2 of the next one (0 if none is queued).
+float plan_get_next_block_exit_speed_sqr(void)
+{
+  uint8_t block_index = plan_next_block_index(block_buffer_tail);
+  if ((block_buffer_tail == block_buffer_head) || (block_index == block_buffer_head)) { return( 0.0 ); }
+  block_index = plan_next_block_index(block_index);
+  if (block_index == block_buffer_head) { return( 0.0 ); }
+  return( block_buffer[block_index].entry_speed_sqr );
+}
+#endif
+
 float plan_get_exec_block_exit_speed_sqr()
 {
   uint8_t block_index = plan_next_block_index(block_buffer_tail);
@@ -410,6 +422,27 @@ uint8_t plan_buffer_line(float *target, plan_line_data_t *pl_data)
   block->millimeters = convert_delta_vector_to_unit_vector(unit_vec);
   block->acceleration = limit_value_by_axis_maximum(settings.acceleration, unit_vec);
   block->rapid_rate = limit_value_by_axis_maximum(settings.max_rate, unit_vec);
+
+#ifdef BOARD_EA2
+  /* From here on unit_vec only serves the corner speed. Take it from the true end points: worked out from
+   * whole steps (X: 0.085 mm), every 1 mm piece of a smooth curve seemed to have a kink, and circles at
+   * 50 mm/s ran at 40 (2026-12-12). Only if they agree with the steps: after a homing, tool change or mat
+   * load the previous end point may be elsewhere. */
+  if (!(block->condition & PL_COND_FLAG_SYSTEM_MOTION))
+  {
+    float exact[N_AXIS];
+    bool ok = true, any = false;
+    for (idx=0; idx<N_AXIS; idx++) {
+      exact[idx] = target[idx] - pl_prev_target[idx];
+      if (exact[idx] != 0.0f) { any = true; }
+      if (fabs(exact[idx]*settings.steps_per_mm[idx] - (float)(target_steps[idx]-position_steps[idx])) > 1.1f) { ok = false; }
+    }
+    if (ok && any) {
+      convert_delta_vector_to_unit_vector(exact);
+      memcpy(unit_vec, exact, sizeof(unit_vec));
+    }
+  }
+#endif
 
   // Store programmed rate.
   if (block->condition & PL_COND_FLAG_RAPID_MOTION) { block->programmed_rate = block->rapid_rate; }

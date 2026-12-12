@@ -20,6 +20,9 @@
 */
 
 #include "grbl.h"
+#if defined(BOARD_EA2)
+#include "hal/bluetooth.h"
+#endif
 
 #define RX_RING_BUFFER (RX_BUFFER_SIZE+1)
 #define TX_RING_BUFFER (TX_BUFFER_SIZE+1)
@@ -97,6 +100,9 @@ void serial_write(uint8_t data) {
 
   /* When buffer is full, drop text. */
   if (next_head == serial_tx_buffer_tail) {
+#if defined(BOARD_EA2)
+    if (!bt_tx_wait())   /* Bluetooth is slower than the text is made: send some first */
+#endif
     return;
   }
 

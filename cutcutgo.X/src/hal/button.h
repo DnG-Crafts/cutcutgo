@@ -11,7 +11,13 @@
 #include "configuration.h"
 #include "definitions.h"
 
-#if defined(BOARD_MAKER3) && !defined(BOARD_MAKER1)   /* PIC32MK boards */
+#if defined(BOARD_EA2)
+/* Cricut Explore Air 2 main board: active low (Cricut = the Go button). Polled every 1 ms. */
+#define     BTN_PAUSE       GPIO_PIN_RB12
+#define     BTN_LOGO        GPIO_PIN_RB13
+#define     BTN_POWER       GPIO_PIN_RF3
+#define     BTN_UPDOWN      GPIO_PIN_RC12
+#elif defined(BOARD_MAKER3) && !defined(BOARD_MAKER1)   /* PIC32MK boards */
 /* Cricut Maker 3 main board: active low, external pull-ups (PINS.TXT). */
 #define     BTN_PAUSE       GPIO_PIN_RE14
 #define     BTN_LOGO        GPIO_PIN_RE15
