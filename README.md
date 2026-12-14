@@ -1,4 +1,4 @@
-# CutCutGo: GRBL for Cricut Maker
+# CutCutGo: GRBL for Cricut Maker, Maker 3, Explore 3, Explore Air 2
 
 MPLABX project for a custom Cricut Maker compatible firmware, with ports to the Cricut Maker 3, the Cricut Explore 3 and the Cricut Explore Air 2, and a servo build for the original Cricut Maker. All of them work over USB and over **Bluetooth**.
 
