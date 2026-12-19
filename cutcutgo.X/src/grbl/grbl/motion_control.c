@@ -463,7 +463,12 @@ void mc_head_center(void)
   {
     memset(pl_data,0,sizeof(plan_line_data_t));
 
-    plan_data.feed_rate =  5000.0;
+    /* Centring after homing: the speeds it has always run at (the X limit used to cap it). */
+#ifdef BOARD_EA2
+    plan_data.feed_rate =  3000.0;
+#else
+    plan_data.feed_rate =  1500.0;
+#endif
     plan_data.condition = (PL_COND_FLAG_SYSTEM_MOTION|PL_COND_FLAG_NO_FEED_OVERRIDE);
     target[X_AXIS] = DEFAULT_HEAD_CENTER;
     target[Y_AXIS] = 0.0;
